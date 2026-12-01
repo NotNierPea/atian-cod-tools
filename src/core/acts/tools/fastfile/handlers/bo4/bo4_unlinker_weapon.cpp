@@ -67,6 +67,41 @@ namespace fastfile::handlers::bo4::weapon {
             json.EndObject();
         }
 
+        void WriteCamoList(BO4JsonWriter& json, const fastfile::bo4weapon::CamoListSet* sets, uint32_t count) {
+            json.BeginArray();
+            for (uint32_t i = 0; i < count; i++) {
+                json.BeginArray();
+                for (uint32_t j = 0; sets[i].stages && j < sets[i].count; j++) {
+                    const fastfile::bo4weapon::CamoStage& stage{ sets[i].stages[j] };
+                    json.BeginObject();
+                    json.WriteFieldNameString("camoMaterial");
+                    json.BeginArray();
+                    json.WriteValueNumber(stage.camoMaterial[0]);
+                    json.WriteValueNumber(stage.camoMaterial[1]);
+                    json.EndArray();
+                    if (stage.parts[0] || stage.parts[1]) {
+                        json.WriteFieldNameString("parts");
+                        json.BeginArray();
+                        for (const fastfile::bo4weapon::CamoPartMaterials* part : stage.parts) {
+                            if (!part) {
+                                json.WriteValueNull();
+                                continue;
+                            }
+                            json.BeginArray();
+                            for (uint32_t m = 0; part->materials && m < part->count; m++) {
+                                WriteAssetRef(json, XAssetType::ASSET_TYPE_MATERIAL, part->materials[m]);
+                            }
+                            json.EndArray();
+                        }
+                        json.EndArray();
+                    }
+                    json.EndObject();
+                }
+                json.EndArray();
+            }
+            json.EndArray();
+        }
+
         // the pointers and strings of the slot table, by offset, for the lossless weapon linker
         void WriteSlots(BO4JsonWriter& json, const byte* w) {
             using namespace fastfile::bo4weapon;
@@ -169,11 +204,17 @@ namespace fastfile::handlers::bo4::weapon {
                         WriteTunables(json, (const byte*)ptr);
                     }
                     break;
+                case SK_CAMO_LIST:
                 case SK_UNSUPPORTED:
                     break;
                 }
             }
             json.EndObject();
+            // (not in the slots: a copy of a weapon without its camos leaves it out, header pointer cleared)
+            if (const byte* list{ w + 0xA30 }; *(void* const*)list && *(const uint32_t*)(list + 8)) {
+                json.WriteFieldNameString("camoList");
+                WriteCamoList(json, *(const CamoListSet* const*)list, *(const uint32_t*)(list + 8));
+            }
         }
     } // namespace
     class ImplWorker : public Worker {

@@ -3,113 +3,12 @@
 #include <tools/fastfile/handlers/bo4/bo4_unlinker_scriptbundle.hpp>
 #include <core/hashes/raw_file_extractor.hpp>
 #include <tools/utils/data_utils.hpp>
+#include <tools/fastfile/bo4_unlockable_item.hpp>
 
 namespace {
     using namespace fastfile::handlers::bo4;
     using namespace games::bo4::pool;
-
-    static const char* itemGroupNames[] = {
-        "weapon_smg",
-        "weapon_assault",
-        "weapon_tactical",
-        "weapon_cqb",
-        "weapon_lmg",
-        "weapon_sniper",
-        "weapon_pistol",
-        "weapon_launcher",
-        "weapon_knife",
-        "weapon_special",
-        "weapon_shotgun",
-        "weapon_explosive",
-        "weapon_grenade",
-        "weapon_masterkey",
-        "weapon_grenadelauncher",
-        "weapon_flamethrower",
-        "specialty",
-        "talisman",
-        "specialgrenade",
-        "miscweapon",
-        "feature",
-        "bonuscard",
-        "killstreak",
-        "hero",
-        "talent",
-        "bubblegum",
-        "bubblegum_consumable",
-        "character",
-    };
-
-    static const char* attachmentsNames[] = {
-        "none",        "acog",      "adsreload",    "barrelchoke", "clantag",     "custom1",
-        "custom2",     "custom3",   "custom4",      "custom5",     "damage",      "damage2",
-        "dualoptic",   "dw",        "dynzoom",      "elo",         "extbarrel",   "extbarrel2",
-        "extclip",     "extclip2",  "extrapellets", "fastlockon",  "fastreload",  "fastreload2",
-        "fmj",         "fmj2",      "gl",           "grip",        "grip2",       "hipgrip",
-        "holdbreath",  "holo",      "ir",           "is",          "killcounter", "mixclip",
-        "mk",          "mms",       "null",         "pistolscope", "quickdraw",   "quickdraw2",
-        "rangefinder", "reddot",    "reflex",       "rf",          "sf",          "speedreloader",
-        "stackfire",   "stalker",   "stalker2",     "steadyaim",   "steadyaim2",  "supply",
-        "suppressed",  "swayreduc", "tacknife",     "uber",        "vzoom"
-    };
-
-    static const char* loadoutSlotNames[]{
-        "primary",
-        "primaryattachment1",
-        "primaryattachment2",
-        "primaryattachment3",
-        "primaryattachment4",
-        "primaryattachment5",
-        "primaryattachment6",
-        "primaryattachment7",
-        "primarycamo",
-        "primaryreticle",
-        "primarypaintjobslot",
-        "primaryweaponmodelslot",
-        "primarycharm",
-        "primarydeathfx",
-        "secondary",
-        "secondaryattachment1",
-        "secondaryattachment2",
-        "secondaryattachment3",
-        "secondaryattachment4",
-        "secondaryattachment5",
-        "secondaryattachment6",
-        "secondaryattachment7",
-        "secondarycamo",
-        "secondaryreticle",
-        "secondarypaintjobslot",
-        "secondaryweaponmodelslot",
-        "secondarycharm",
-        "secondarydeathfx",
-        "primarygrenade",
-        "primarygrenadecount",
-        "specialgrenade",
-        "specialgrenadecount",
-        "herogadget",
-        "specialty1",
-        "specialty2",
-        "specialty3",
-        "specialty4",
-        "specialty5",
-        "specialty6",
-        "talisman1",
-        "tacticalgear",
-        "talent1",
-        "talent2",
-        "talent3",
-        "talent4",
-        "talent5",
-        "talent6",
-        "bonuscard1",
-        "bonuscard2",
-        "bonuscard3",
-        "equippedBubbleGumPack",
-        "killStreak1",
-        "killStreak2",
-        "killStreak3",
-        "killStreak4",
-        "firstSelectedCharacterIndex",
-    };
+    using namespace fastfile::bo4unlockable;
 
     enum itemGroup_t : uint32_t {};
     enum loadoutSlot_t : uint32_t {};
@@ -191,7 +90,7 @@ namespace {
 
             BO4JsonWriter json{};
 
-            LOG_OPT_INFO("Dump playeroutfit {}", outFile.string());
+            LOG_OPT_INFO("Dump unlockableitem {}", outFile.string());
 
             json.BeginObject();
 
@@ -218,11 +117,11 @@ namespace {
             json.WriteFieldValueNumber("lowestScoreToUnlockAllowed", asset.lowestScoreToUnlockAllowed);
             json.WriteFieldValueNumber("allocation", asset.allocation);
             json.WriteFieldValueNumber("modes", asset.modes);
-            json.WriteFieldValueString(
-                "loadoutSlotIndex",
-                asset.loadoutSlotIndex >= ACTS_ARRAYSIZE(loadoutSlotNames) ? "<invalid>"
-                                                                           : loadoutSlotNames[asset.loadoutSlotIndex]
-            );
+            if (asset.loadoutSlotIndex >= ACTS_ARRAYSIZE(loadoutSlotNames)) {
+                json.WriteFieldValueNumber("loadoutSlotIndex", (uint32_t)asset.loadoutSlotIndex);
+            } else {
+                json.WriteFieldValueString("loadoutSlotIndex", loadoutSlotNames[asset.loadoutSlotIndex]);
+            }
             json.WriteFieldValueBool("isNullItem", asset.isNullItem);
             json.WriteFieldValueBool("isPassive", asset.isPassive);
             json.WriteFieldValueBool("isValid", asset.isValid);
@@ -244,11 +143,11 @@ namespace {
             json.WriteFieldValueUnknown("unkd4", asset.unkd4);
             json.WriteFieldValueUnknown("unkf4", asset.unkf4);
 
-            json.WriteFieldValueString(
-                "itemGroupIndex",
-                asset.itemGroupIndex >= ACTS_ARRAYSIZE(itemGroupNames) ? "<invalid>"
-                                                                       : itemGroupNames[asset.itemGroupIndex]
-            );
+            if (asset.itemGroupIndex >= ACTS_ARRAYSIZE(itemGroupNames)) {
+                json.WriteFieldValueNumber("itemGroupIndex", (uint32_t)asset.itemGroupIndex);
+            } else {
+                json.WriteFieldValueString("itemGroupIndex", itemGroupNames[asset.itemGroupIndex]);
+            }
 
             if (asset.attachments) {
                 json.WriteFieldNameString("attachments");
@@ -287,7 +186,7 @@ namespace {
 
             BO4JsonWriter json{};
 
-            LOG_OPT_INFO("Dump playeroutfit {}", outFile.string());
+            LOG_OPT_INFO("Dump unlockableitemtable {}", outFile.string());
 
             json.BeginObject();
 
@@ -310,12 +209,17 @@ namespace {
                 asset.count1,
                 asset.elements1
             );
-            json.WriteFieldValueXAssetArray(
-                "elements2",
-                XAssetType::ASSET_TYPE_UNLOCKABLE_ITEM,
-                asset.count2,
-                asset.elements2
-            );
+            // the items by global index: most of the count2 slots are empty
+            json.WriteFieldValueNumber("count2", asset.count2);
+            json.WriteFieldNameString("elements2");
+            json.BeginObject();
+            for (size_t i = 0; asset.elements2 && i < asset.count2; i++) {
+                if (asset.elements2[i]) {
+                    json.WriteFieldNameString(utils::va("%llu", (uint64_t)i));
+                    json.WriteValueHash(asset.elements2[i]->name);
+                }
+            }
+            json.EndObject();
             json.EndObject();
 
             if (!json.WriteToFile(outFile)) {

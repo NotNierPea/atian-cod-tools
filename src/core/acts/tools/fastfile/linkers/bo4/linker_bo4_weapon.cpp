@@ -106,6 +106,54 @@ namespace {
             ff.data.PopStream();
         }
 
+        // the dumper's "camoList": [ [ { "camoMaterial": [1, 0], "parts": [ [ ",material" ], null ] } ], [], ... ]
+        void CamoList(BO4LinkContext& ctx, BO4FFContext& ff, const rapidjson::Value& v, byte* d) {
+            *(uint64_t*)d = fastfile::linker::memory::POINTER_NEXT;
+            *(uint32_t*)(d + 8) = v.Size();
+            ff.data.Align(8);
+            CamoListSet* sets{ ff.data.AllocStreamPtr<CamoListSet>(v.Size()) };
+            std::memset((void*)sets, 0, sizeof(*sets) * v.Size());
+            for (rapidjson::SizeType i = 0; i < v.Size(); i++) {
+                const rapidjson::Value& stagesVal{ v[i] };
+                if (!stagesVal.IsArray() || !stagesVal.Size()) {
+                    continue;
+                }
+                sets[i].stages = (CamoStage*)fastfile::linker::memory::POINTER_NEXT;
+                sets[i].count = stagesVal.Size();
+                ff.data.Align(8);
+                CamoStage* stages{ ff.data.AllocStreamPtr<CamoStage>(stagesVal.Size()) };
+                std::memset((void*)stages, 0, sizeof(*stages) * stagesVal.Size());
+                for (rapidjson::SizeType j = 0; j < stagesVal.Size(); j++) {
+                    const rapidjson::Value* camoMaterial{ Member(stagesVal[j], "camoMaterial") };
+                    const rapidjson::Value* parts{ Member(stagesVal[j], "parts") };
+                    for (rapidjson::SizeType k = 0; k < 2; k++) {
+                        if (camoMaterial && camoMaterial->IsArray() && k < camoMaterial->Size() && (*camoMaterial)[k].IsUint()) {
+                            stages[j].camoMaterial[k] = (uint16_t)(*camoMaterial)[k].GetUint();
+                        }
+                        const rapidjson::Value* mats{ parts && parts->IsArray() && k < parts->Size() && (*parts)[k].IsArray() ? &(*parts)[k] : nullptr };
+                        if (!mats) {
+                            continue;
+                        }
+                        stages[j].parts[k] = (CamoPartMaterials*)fastfile::linker::memory::POINTER_NEXT;
+                        ff.data.Align(8);
+                        CamoPartMaterials* part{ ff.data.AllocStreamPtr<CamoPartMaterials>() };
+                        std::memset((void*)part, 0, sizeof(*part));
+                        if (!mats->Size()) {
+                            continue;
+                        }
+                        part->materials = (void**)fastfile::linker::memory::POINTER_NEXT;
+                        part->count = mats->Size();
+                        ff.data.Align(8);
+                        void** refs{ ff.data.AllocStreamPtr<void*>(mats->Size()) };
+                        std::memset((void*)refs, 0, sizeof(*refs) * mats->Size());
+                        for (rapidjson::SizeType m = 0; m < mats->Size(); m++) {
+                            Ref(ctx, ff, XAssetType::ASSET_TYPE_MATERIAL, &(*mats)[m], refs[m]);
+                        }
+                    }
+                }
+            }
+        }
+
         void Compute(BO4LinkContext& ctx, const char* id, BO4FFContext& ff) override {
             std::filesystem::path path{ ctx.linkCtx.input / id };
             if (!std::filesystem::is_regular_file(path)) {
@@ -154,6 +202,10 @@ namespace {
                     for (uint32_t i = 0; i < s.count; i++) {
                         std::memset(a + s.offset + 0x20 * i, 0, 0x20);
                     }
+                    break;
+                case SK_CAMO_LIST:
+                    *(uint64_t*)(a + s.offset) = 0;
+                    *(uint32_t*)(a + s.offset + 8) = 0;
                     break;
                 case SK_UNSUPPORTED:
                     if (IsPointer(*(uint64_t*)(a + s.offset))) {
@@ -254,6 +306,11 @@ namespace {
                                 Write(ff, Unhex(ev ? Member(*ev, k ? "data18" : "data10") : nullptr), 4, 0xCull * variants);
                             }
                         }
+                    }
+                    break;
+                case SK_CAMO_LIST:
+                    if (const rapidjson::Value* list{ Member(root, "camoList") }; Had(s.offset) && list && list->IsArray() && list->Size()) {
+                        CamoList(ctx, ff, *list, d);
                     }
                     break;
                 case SK_TUNABLES:

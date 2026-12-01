@@ -1,5 +1,6 @@
 #include <includes.hpp>
 #include <rapidcsv.h>
+#include <numeric>
 #include <tools/fastfile/linkers/linker_bo4.hpp>
 
 namespace {
@@ -49,6 +50,37 @@ namespace {
         XHash* unk38;
     };
     static_assert(sizeof(StringTable) == 0x40);
+
+    // the index holds cell numbers as int16
+    constexpr size_t MAX_INDEXED_CELLS = 0x7FFF;
+
+    uint32_t TextHash(const char* text) {
+        uint32_t h{ 0x1505 };
+        for (const char* c{ text }; *c; c++) {
+            h = h * 0x21 + (uint32_t)std::tolower((unsigned char)*c);
+        }
+        return h;
+    }
+
+    // the hash of a cell the index is sorted by, as the game makes it (sub_1428A3750)
+    uint32_t CellHash(const StringTableVar& var, const std::string& text) {
+        switch (var.type) {
+        case STC_TYPE_STRING:
+            return TextHash(text.data());
+        case STC_TYPE_HASHED2:
+        case STC_TYPE_HASHED7:
+        case STC_TYPE_HASHED8:
+            return (uint32_t)var.value.hash.name;
+        case STC_TYPE_INT:
+            return TextHash(std::to_string(var.value.int_value).data());
+        case STC_TYPE_FLOAT:
+            return TextHash(utils::va("%f", var.value.float_value));
+        case STC_TYPE_BOOL:
+            return TextHash(var.value.bool_value ? "true" : "false");
+        default:
+            return 0;
+        }
+    }
 
     class XAssetLinkerImpl : public XAssetLinker {
       public:
@@ -152,7 +184,22 @@ namespace {
                         default:
                             throw std::runtime_error("STRINGTABLE LINKER MISSING CASE");
                         }
+                        var.pad10 = CellHash(var, val);
                     }
+                }
+
+                // the cells by their hash, what a lookup searches (sub_1428A33F0): without it only rows can be read
+                size_t cellCount{ (size_t)table.rowCount * table.columnCount };
+                if (cellCount <= MAX_INDEXED_CELLS) {
+                    std::vector<uint16_t> index(cellCount);
+                    std::iota(index.begin(), index.end(), (uint16_t)0);
+                    std::stable_sort(index.begin(), index.end(), [vars](uint16_t a, uint16_t b) { return vars[a].pad10 < vars[b].pad10; });
+                    table.unk30 = (uint16_t*)fastfile::linker::memory::POINTER_NEXT;
+                    ff.data.Align(2);
+                    uint16_t* out{ ff.data.AllocStreamPtr<uint16_t>(cellCount) };
+                    std::memcpy(out, index.data(), cellCount * sizeof(*out));
+                } else {
+                    LOG_WARNING("stringtable {}: {} cells, too many for an index: no lookup will find them", rfpath.string(), cellCount);
                 }
                 ff.data.PopStream();
             }

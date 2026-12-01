@@ -24,6 +24,7 @@ namespace fastfile::bo4weapon {
         SK_XSTRING,
         SK_STRUCT5,     // 5 entries of 0x20 in the header (sub_142E31E80): models, strings, 2 x 0xC per variant
         SK_TUNABLES,    // the weapon tunables, inline
+        SK_CAMO_LIST,   // the camo sets' parts per camo (sub_142E32F90): a pointer and its u32 count in the header
         SK_UNSUPPORTED, // a struct the linker doesn't write (must be null)
     };
 
@@ -56,6 +57,31 @@ namespace fastfile::bo4weapon {
     constexpr Slot Struct5(uint32_t off) { return { SK_STRUCT5, off, 5 }; }
     constexpr Slot Tunables(uint32_t off) { return { SK_TUNABLES, off, 1, 0, 8, 8, 22 }; }
     constexpr Slot Unsupported(uint32_t off) { return { SK_UNSUPPORTED, off }; }
+    constexpr Slot CamoList(uint32_t off) { return { SK_CAMO_LIST, off }; }
+
+    /*
+     * Which camo material of a set of the weapon's WeaponCamo goes on which of its models (weapon +0xA30, the gate
+     * sub_144222810): a set at each index of the WeaponCamo's (the gate reads it unchecked, both must be as long), with a
+     * stage each (a reactive camo's), with two parts (the weapon and its second model): the 1-based camo material of the
+     * set, 0 for none, and the base materials it's put on instead of the camo material's own.
+     */
+    struct CamoPartMaterials {
+        void** materials;
+        uint32_t count;
+        uint32_t pad;
+    };
+    struct CamoStage {
+        CamoPartMaterials* parts[2];
+        uint16_t camoMaterial[2];
+        uint32_t pad;
+    };
+    static_assert(sizeof(CamoStage) == 0x18);
+    struct CamoListSet {
+        CamoStage* stages;
+        uint32_t count;
+        uint32_t pad;
+    };
+    static_assert(sizeof(CamoListSet) == 0x10);
 
     inline constexpr Slot SLOTS[]{
         Tunables(0xA58),
@@ -216,7 +242,7 @@ namespace fastfile::bo4weapon {
         Asset(0xF78, 34),
         Asset(0xF80, 34),
         Asset(0xA28, 29),
-        Unsupported(0xA30),
+        CamoList(0xA30),
         Asset(0xF88, 33),
         Asset(0x980, 80),
         Asset(0x9A0, 80),
