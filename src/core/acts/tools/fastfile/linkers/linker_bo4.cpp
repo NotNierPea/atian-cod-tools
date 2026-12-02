@@ -146,7 +146,7 @@ namespace fastfile::linker::bo4 {
              */
             static constexpr std::pair<const char*, const char*> BEFORE[]{
                 { "xanim", "gesture" }, { "xanim", "weapon" }, { "gesture", "gesturetable" }, { "gesture", "weapon" },
-                { "flametable", "weapon" },
+                { "flametable", "weapon" }, { "xcam", "weapon" }, { "techset", "material" }, { "physconstraints", "xmodel" },
             };
             std::vector<std::string> typeOrder{};
             for (auto& [t, d] : ctx.zone.assets) {

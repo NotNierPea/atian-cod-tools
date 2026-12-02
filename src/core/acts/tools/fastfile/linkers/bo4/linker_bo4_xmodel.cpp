@@ -27,6 +27,8 @@
  *     "lods": [ { "obj": "models/my_model_lod1.obj", "threshold": 2.5, "materials": { } } ],  // less detailed each
  *     "lodScale": 0.42,         // the lod distances of the model (areaScale), the template's by default
  *     "stream": false,          // mesh data in the xpak, per lod too
+ *     "camoUv": true,           // or a density (uv units a game unit, 0.055): 24-byte vertices with uv1 = uv0 scaled per
+ *                               // surface, so weapon camos draw on the model (shared flag 0x40)
  *     "collision": "hull",      // "hull" (convex), "box", "mesh" (a hull, the bullets hit the triangles) or "none"
  *     "collisionObj": "models/my_model_coll.obj",  // the shape of the collision instead of the model, a convex
  *                               // piece per object (o or g) of it
@@ -268,6 +270,10 @@ namespace {
     // XModelMesh::flags of the game's skinned meshes
     constexpr uint64_t MESH_SKINNED = 8;
     constexpr uint32_t SHARED_EXTRA_STREAMS = 0x40 | 0x80 | 0x20 | 0x100;
+    // shared flag of the 24-byte vertices (decl 2): decl 1's 16 bytes, then uv1 (half2, TEXCOORD1) and its tangent
+    constexpr uint32_t SHARED_CAMO_UV = 0x40;
+    // uv units a game unit of the stock guns' camo unwraps (uv1: 0.050 on the Ray Gun's view model, 0.056 its world lods)
+    constexpr float CAMO_UV_DENSITY = 0.055f;
     constexpr size_t SHARED_DATA_OFFSET = 0x20;
     constexpr size_t SHARED_BLEND_COUNT_OFFSET = 0x1E0;
 
@@ -1428,6 +1434,8 @@ namespace {
         float threshold{};
         bool stream{};
         bool skinned{};
+        // "camoUv": uv units a game unit of uv1 (24-byte vertices, weapon camos draw on it), 0 for none
+        float camoDensity{};
         // blend shapes (a face): the names, per obj position its deltas; the surfaces with any first, their vertices
         // the blended ones (0 .. blendVertCount - 1), the data after the skin weights
         std::vector<std::string> blendNames{};
@@ -1496,6 +1504,18 @@ namespace {
         double area{};
         size_t tris{};
         bool blend{ !lod.blendNames.empty() && !lod.blendSurf.empty() && lod.blendSurf[0] };
+        // a camo mesh's uv1: uv0 scaled per surface to camoDensity uv units a game unit (as lossless::AddCamoUv)
+        auto CamoScale = [&lod](const MeshSurface& s) {
+            double uv{}, world{};
+            for (size_t i = 0; i + 2 < s.indices.size(); i += 3) {
+                const MeshVertex& a{ s.verts[s.indices[i]] };
+                const MeshVertex& b{ s.verts[s.indices[i + 1]] };
+                const MeshVertex& c{ s.verts[s.indices[i + 2]] };
+                world += (b.pos - a.pos).Cross(c.pos - a.pos).Length() * 0.5;
+                uv += std::abs((b.u - a.u) * (c.v - a.v) - (c.u - a.u) * (b.v - a.v)) * 0.5;
+            }
+            return uv > 1e-12 && world > 1e-6 ? (float)(lod.camoDensity / std::sqrt(uv / world)) : 1.0f;
+        };
         uint32_t base{};
         for (size_t si = 0; si < lod.surfs.size(); si++) {
             const MeshSurface& s{ lod.surfs[si] };
@@ -1517,12 +1537,18 @@ namespace {
                 lod.surfVerts.push_back((uint32_t)s.verts.size());
             }
             base += (uint32_t)s.verts.size();
+            float camoScale{ lod.camoDensity > 0 ? CamoScale(s) : 0.0f };
             for (const MeshVertex& v : s.verts) {
                 positions.insert(positions.end(), { v.pos.x, v.pos.y, v.pos.z });
                 packed.push_back(v.color);
                 packed.push_back(FloatToHalf(v.u) | ((uint32_t)FloatToHalf(v.v) << 16));
                 packed.push_back(PackUnitVector(v.normal));
                 packed.push_back(PackUnitVector(v.tangent));
+                if (lod.camoDensity > 0) {
+                    // decl 2: uv1 and its tangent (uv0's: uv1 is uv0 scaled)
+                    packed.push_back(FloatToHalf(v.u * camoScale) | ((uint32_t)FloatToHalf(v.v * camoScale) << 16));
+                    packed.push_back(PackUnitVector(v.tangent));
+                }
             }
             for (size_t i = 0; i < s.indices.size(); i += 3) {
                 Vec3 a{ s.verts[s.indices[i]].pos }, b{ s.verts[s.indices[i + 1]].pos }, c{ s.verts[s.indices[i + 2]].pos };
@@ -1662,11 +1688,6 @@ namespace {
             SharedStrings(ff, sh, m);
             return chunk;
         }
-
-        // shared flag of the 24-byte vertices (decl 2): decl 1's 16 bytes, then uv1 (half2, TEXCOORD1) and its tangent
-        constexpr uint32_t SHARED_CAMO_UV = 0x40;
-        // uv units a game unit of the stock guns' camo unwraps (uv1: 0.050 on the Ray Gun's view model, 0.056 its world lods)
-        constexpr float CAMO_UV_DENSITY = 0.055f;
 
         float HalfToFloat(uint16_t h) {
             uint32_t sign{ (uint32_t)(h & 0x8000) << 16 };
@@ -2308,6 +2329,10 @@ namespace {
             float scale{ (float)cfg.GetDouble("scale", 1.0) };
             const rapidjson::Value* streamCfg{ Member(cfg.main, "stream") };
             bool stream{ streamCfg && streamCfg->IsBool() && streamCfg->GetBool() };
+            // "camoUv": true (or a density, uv units a game unit): 24-byte vertices with uv1, every lod
+            const rapidjson::Value* camoCfg{ Member(cfg.main, "camoUv") };
+            float camoDensity{ !camoCfg ? 0.0f : camoCfg->IsBool() ? (camoCfg->GetBool() ? CAMO_UV_DENSITY : 0.0f)
+                : camoCfg->IsNumber() ? (float)camoCfg->GetDouble() : 0.0f };
             std::string boneName{ cfg.GetString("bone", "tag_origin") };
             std::string collision{ cfg.GetString("collision", "hull") };
             std::string collisionObj{ cfg.GetString("collisionObj", "") };
@@ -2466,6 +2491,11 @@ namespace {
                 }
                 const rapidjson::Value* lstream{ Member(lc, "stream") };
                 lod.stream = lstream && lstream->IsBool() ? lstream->GetBool() : stream;
+                lod.camoDensity = camoDensity;
+                if (camoDensity > 0 && !lod.blendNames.empty()) {
+                    Fail(std::format("lod {}: camoUv with blend shapes", k));
+                    return;
+                }
                 BuildLodData(lod);
                 const rapidjson::Value* threshold{ Member(lc, "threshold") };
                 lod.threshold = threshold && threshold->IsNumber() && k ? (float)threshold->GetDouble() : lod.triArea;
@@ -2967,6 +2997,9 @@ namespace {
                 std::memcpy(shared, sharedHeader.data(), XSURFACE_SHARED_SIZE);
                 XSurfaceSharedHeader& sh{ *(XSurfaceSharedHeader*)shared };
                 sh.flags = (sh.flags & ~SHARED_STREAMED) | (lod.stream ? SHARED_STREAMED : 0);
+                if (lod.camoDensity > 0) {
+                    sh.flags |= SHARED_CAMO_UV;
+                }
                 // a skinned mesh has no rigid flag and a weight per vertex
                 if (lod.skinned) {
                     sh.flags &= ~SHARED_RIGID;
