@@ -98,6 +98,16 @@ namespace {
                     for (uint32_t i = 0; i < count; i++) {
                         WriteFields(ctx, ff, *f.sub, arr + (size_t)i * f.sub->size, (*fv)[i]);
                     }
+                } else if (f.kind == FK_PTR) {
+                    // one struct after, in the asset's data (the loader's DB_AllocStreamPos(7))
+                    if (!fv || !fv->IsObject()) {
+                        continue;
+                    }
+                    *(uintptr_t*)d = fastfile::linker::memory::POINTER_NEXT;
+                    ff.data.Align(8);
+                    byte* sub{ ff.data.AllocStreamPtr<byte>(f.sub->size) };
+                    std::memset(sub, 0, f.sub->size);
+                    WriteFields(ctx, ff, *f.sub, sub, *fv);
                 } else if (f.kind == FK_REF) {
                     // by name: ",<name>" (the zone links them before)
                     for (uint32_t i = 0; i < f.fixedCount; i++) {
@@ -197,4 +207,8 @@ namespace {
     utils::MapAdder<XAssetLinkerImpl, XAssetType, XAssetLinker> esi{ GetWorkers(), XAssetType::ASSET_TYPE_ENTITYSOUNDIMPACTS, XAssetType::ASSET_TYPE_ENTITYSOUNDIMPACTS };
     utils::MapAdder<XAssetLinkerImpl, XAssetType, XAssetLinker> ist{ GetWorkers(), XAssetType::ASSET_TYPE_IMPACT_SOUND, XAssetType::ASSET_TYPE_IMPACT_SOUND };
     utils::MapAdder<XAssetLinkerImpl, XAssetType, XAssetLinker> tfx{ GetWorkers(), XAssetType::ASSET_TYPE_TAGFX, XAssetType::ASSET_TYPE_TAGFX };
+    utils::MapAdder<XAssetLinkerImpl, XAssetType, XAssetLinker> ifx{ GetWorkers(), XAssetType::ASSET_TYPE_IMPACT_FX, XAssetType::ASSET_TYPE_IMPACT_FX };
+    utils::MapAdder<XAssetLinkerImpl, XAssetType, XAssetLinker> sfx{ GetWorkers(), XAssetType::ASSET_TYPE_SURFACEFX_TABLE, XAssetType::ASSET_TYPE_SURFACEFX_TABLE };
+    utils::MapAdder<XAssetLinkerImpl, XAssetType, XAssetLinker> efx{ GetWorkers(), XAssetType::ASSET_TYPE_ENTITYFXIMPACTS, XAssetType::ASSET_TYPE_ENTITYFXIMPACTS };
+    utils::MapAdder<XAssetLinkerImpl, XAssetType, XAssetLinker> rmb{ GetWorkers(), XAssetType::ASSET_TYPE_RUMBLE, XAssetType::ASSET_TYPE_RUMBLE };
 } // namespace

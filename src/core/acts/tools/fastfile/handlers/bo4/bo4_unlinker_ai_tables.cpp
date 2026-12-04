@@ -94,6 +94,15 @@ namespace {
             }
             break;
         }
+        case FK_PTR: {
+            const byte* a{ *(const byte**)v };
+            if (a) {
+                DumpStruct(json, *f.sub, a);
+            } else {
+                json.WriteValueNull();
+            }
+            break;
+        }
         }
     }
 
@@ -180,4 +189,8 @@ namespace {
     utils::MapAdder<ImplWorker, XAssetType, Worker> esi{ GetWorkers(), XAssetType::ASSET_TYPE_ENTITYSOUNDIMPACTS, XAssetType::ASSET_TYPE_ENTITYSOUNDIMPACTS };
     utils::MapAdder<ImplWorker, XAssetType, Worker> ist{ GetWorkers(), XAssetType::ASSET_TYPE_IMPACT_SOUND, XAssetType::ASSET_TYPE_IMPACT_SOUND };
     utils::MapAdder<ImplWorker, XAssetType, Worker> tfx{ GetWorkers(), XAssetType::ASSET_TYPE_TAGFX, XAssetType::ASSET_TYPE_TAGFX };
+    utils::MapAdder<ImplWorker, XAssetType, Worker> ifx{ GetWorkers(), XAssetType::ASSET_TYPE_IMPACT_FX, XAssetType::ASSET_TYPE_IMPACT_FX };
+    utils::MapAdder<ImplWorker, XAssetType, Worker> sfx{ GetWorkers(), XAssetType::ASSET_TYPE_SURFACEFX_TABLE, XAssetType::ASSET_TYPE_SURFACEFX_TABLE };
+    utils::MapAdder<ImplWorker, XAssetType, Worker> efx{ GetWorkers(), XAssetType::ASSET_TYPE_ENTITYFXIMPACTS, XAssetType::ASSET_TYPE_ENTITYFXIMPACTS };
+    utils::MapAdder<ImplWorker, XAssetType, Worker> rmb{ GetWorkers(), XAssetType::ASSET_TYPE_RUMBLE, XAssetType::ASSET_TYPE_RUMBLE };
 } // namespace

@@ -16,6 +16,7 @@ namespace fastfile::bo4ai {
         Field Ref(const char* name, uint32_t offset, XAssetType type, uint32_t count = 1) {
             return { name, offset, FK_REF, nullptr, 0, 8, type, count };
         }
+        Field Ptr(const char* name, uint32_t offset, const Struct* sub) { return { name, offset, FK_PTR, sub }; }
 
         const Struct XHashElem{ "xhash", 0x10, { Hash("value", 0) }, true };
         const Struct Int32Elem{ "int", 4, { { "value", 0, FK_I32 } }, true };
@@ -171,7 +172,37 @@ namespace fastfile::bo4ai {
             Array("entries", 0x18, &TagFxEntry, 0x10),
         } };
 
+        // impactsfxtable (sub_142E1ABA0): a surfacefxtable (sub_142E2F110: an effect by surface) and an entityfximpacts
+        // (sub_142E18EB0: 12 x 6 effects) inline, the effects by name (the Death Machine grenade's normalImpactFX)
+        const Struct SurfaceFxTable{ "SurfaceFxTable", 0x150, {
+            Hash("name", 0),
+            Ref("fx", 0x10, XAssetType::ASSET_TYPE_FX, 0x28),
+        } };
+        const Struct EntityFxImpacts{ "EntityFxImpacts", 0x250, {
+            Hash("name", 0),
+            Ref("fx", 0x10, XAssetType::ASSET_TYPE_FX, 72),
+        } };
+        const Struct ImpactsFxTable{ "ImpactsFxTable", 0x20, {
+            Hash("name", 0),
+            Asset("surfaceFx", 0x10, &SurfaceFxTable, XAssetType::ASSET_TYPE_SURFACEFX_TABLE),
+            Asset("entityFx", 0x18, &EntityFxImpacts, XAssetType::ASSET_TYPE_ENTITYFXIMPACTS),
+        } };
+
+        // rumble (sub_142E29520): its high / low graphs inline (0x98: knot count, 16 knots), a bone tag (0x40); the
+        // rest (duration, range, cam shake, pulse) as unk_ words
+        const Struct RumbleGraph{ "RumbleGraph", 0x98, { Hash("name", 0) } };
+        const Struct Rumble{ "Rumble", 0x48, {
+            Hash("name", 0),
+            Ptr("highGraph", 0x18, &RumbleGraph),
+            Ptr("lowGraph", 0x20, &RumbleGraph),
+            Scr("pulseBoneTag", 0x40),
+        } };
+
         const std::vector<AssetSchema> schemas{
+            { XAssetType::ASSET_TYPE_IMPACT_FX, "impactsfxtable", &ImpactsFxTable },
+            { XAssetType::ASSET_TYPE_SURFACEFX_TABLE, "surfacefxtable", &SurfaceFxTable },
+            { XAssetType::ASSET_TYPE_ENTITYFXIMPACTS, "entityfximpacts", &EntityFxImpacts },
+            { XAssetType::ASSET_TYPE_RUMBLE, "rumble", &Rumble },
             { XAssetType::ASSET_TYPE_IMPACT_SOUND, "impactsoundstable", &ImpactSoundsTable },
             { XAssetType::ASSET_TYPE_TAGFX, "tagfx", &TagFx },
             { XAssetType::ASSET_TYPE_SHAREDWEAPONSOUNDS, "sharedweaponsounds", &SharedWeaponSounds },
@@ -209,6 +240,7 @@ namespace fastfile::bo4ai {
         case FK_ARRAY: return 8;
         case FK_ASSET: return 8 * field.fixedCount;
         case FK_REF: return 8 * field.fixedCount;
+        case FK_PTR: return 8;
         default: return 0;
         }
     }
